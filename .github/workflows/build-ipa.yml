@@ -1,27 +1,67 @@
 name: Build IPA
+
 on:
   workflow_dispatch:
   push:
-    paths: ["ios/**"]
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ipa.yml"
+
+concurrency:
+  group: build-ipa
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Generate project
-        run: cd ios && xcodegen generate
-      - name: Build
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
         run: |
-          cd ios
-          xcodebuild -project Auto.xcodeproj -scheme Auto -configuration Release \
-            -sdk iphoneos -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-          mkdir -p Payload
+          xcodebuild -project Auto.xcodeproj -scheme Auto \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          rm -rf Payload Auto.ipa
+          mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Auto.app Payload/
           zip -qr Auto.ipa Payload
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
           name: Auto-ipa
           path: ios/Auto.ipa
+
+      - name: Move "latest" tag to this commit
+        run: |
+          git tag -f latest
+          git push -f origin latest
+
+      - name: Publish release (stały link do pobrania)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Auto – najnowsza wersja
+          body: Automatycznie zbudowany plik .ipa z ostatniego commita.
+          files: ios/Auto.ipa
+          make_latest: true
