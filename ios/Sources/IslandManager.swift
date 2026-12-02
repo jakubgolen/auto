@@ -23,14 +23,14 @@ final class IslandManager {
         (UserDefaults.standard.object(forKey: "islandEnabled") as? Bool) ?? true
     }
 
-    /// Ustawia w Dynamic Island listę aplikacji, z pominięciem właśnie otwartej.
+    /// Ustawia w Dynamic Island wszystkie kafelki z aplikacji.
     /// Kliknięcie w wyspie idzie przez dashboard (autodash://open?id=…), który otwiera docelową aplikację.
-    func sync(tiles: [TileConfig], excluding openedID: UUID?) async {
+    func sync(tiles: [TileConfig]) async {
         guard isEnabled, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         if let t = closedAt, Date().timeIntervalSince(t) < 3 { return }
 
         let apps: [ActivityApp] = tiles.compactMap { t in
-            guard t.id != openedID, t.url != nil else { return nil }
+            guard t.url != nil else { return nil }
             return ActivityApp(id: t.id.uuidString, name: t.name,
                                url: "autodash://open?id=\(t.id.uuidString)",
                                colorHex: t.colorHex, symbol: t.symbol)
