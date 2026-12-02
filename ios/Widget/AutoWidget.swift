@@ -1,5 +1,4 @@
 import ActivityKit
-import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -60,14 +59,13 @@ struct AppChip: View {
 
 struct CloseButton: View {
     var body: some View {
-        Button(intent: EndDashboardIntent()) {
+        Link(destination: URL(string: "autodash://close")!) {
             Image(systemName: "xmark")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(.white.opacity(0.85))
                 .frame(width: 28, height: 28)
                 .background(Color.white.opacity(0.16), in: Circle())
         }
-        .buttonStyle(.plain)
     }
 }
 
