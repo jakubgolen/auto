@@ -4,61 +4,172 @@ import SwiftUI
 
 @main
 struct AutoApp: App {
+    @StateObject private var store = TileStore()
+
     var body: some Scene {
         WindowGroup {
             DashboardView()
+                .environmentObject(store)
                 .preferredColorScheme(.dark)
-                .statusBarHidden(false)
         }
     }
 }
 
-// MARK: - Model kafelka
+// MARK: - Model
 
-struct AppTile: Identifiable {
-    let id = UUID()
-    let name: String
-    let symbol: String          // SF Symbol
-    let colorA: Color
-    let colorB: Color
-    let textColor: Color
-    let url: String
+enum TargetKind: String, Codable, CaseIterable, Identifiable {
+    case link, shortcut
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .link: return "Aplikacja / link"
+        case .shortcut: return "Skrót"
+        }
+    }
 }
 
-let tiles: [AppTile] = [
-    AppTile(name: "Yanosik",  symbol: "mappin.circle.fill",
-            colorA: Color(hex: 0xFFD400), colorB: Color(hex: 0xF5A300),
-            textColor: Color(hex: 0x1A1400),
-            url: "shortcuts://run-shortcut?name=Yanosik"),
-    AppTile(name: "Spotify",  symbol: "waveform.circle.fill",
-            colorA: Color(hex: 0x1ED760), colorB: Color(hex: 0x0A8F3E),
-            textColor: Color(hex: 0x04200F),
-            url: "spotify://"),
-    AppTile(name: "YT Music", symbol: "play.circle.fill",
-            colorA: Color(hex: 0xFF4545), colorB: Color(hex: 0xB3122B),
-            textColor: .white,
-            url: "livecontainer://livecontainer-launch?bundle-name=com.google.ios.youtubemusic.app&container-folder-name=33DC1EEE-B6EF-471E-ACB1-FA1C4B4230D0"),
-    AppTile(name: "Mapy",     symbol: "location.north.fill",
-            colorA: Color(hex: 0x4A9DFF), colorB: Color(hex: 0x1E56D6),
-            textColor: .white,
-            url: "comgooglemaps://")
+struct TileConfig: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var name: String
+    var kind: TargetKind
+    var target: String
+    var colorHex: UInt32
+    var symbol: String
+
+    var url: URL? {
+        switch kind {
+        case .link:
+            return URL(string: target.trimmingCharacters(in: .whitespaces))
+        case .shortcut:
+            let enc = target.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? target
+            return URL(string: "shortcuts://run-shortcut?name=" + enc)
+        }
+    }
+
+    private var rgb: (r: Double, g: Double, b: Double) {
+        (Double((colorHex >> 16) & 0xFF) / 255,
+         Double((colorHex >> 8) & 0xFF) / 255,
+         Double(colorHex & 0xFF) / 255)
+    }
+    var colorA: Color { Color(hex: colorHex) }
+    var colorB: Color {
+        let c = rgb
+        return Color(.sRGB, red: c.r * 0.62, green: c.g * 0.62, blue: c.b * 0.62)
+    }
+    var textColor: Color {
+        let c = rgb
+        let lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+        return lum > 0.58 ? Color(hex: 0x14110A) : .white
+    }
+}
+
+struct Preset: Identifiable {
+    let id = UUID()
+    let name: String
+    let kind: TargetKind
+    let target: String
+    let colorHex: UInt32
+    let symbol: String
+}
+
+let ytMusicLink = "livecontainer://livecontainer-launch?bundle-name=com.google.ios.youtubemusic.app&container-folder-name=33DC1EEE-B6EF-471E-ACB1-FA1C4B4230D0"
+
+let presets: [Preset] = [
+    Preset(name: "Spotify", kind: .link, target: "spotify://", colorHex: 0x1ED760, symbol: "waveform.circle.fill"),
+    Preset(name: "YT Music", kind: .link, target: ytMusicLink, colorHex: 0xFF4545, symbol: "play.circle.fill"),
+    Preset(name: "Apple Music", kind: .link, target: "music://", colorHex: 0xFA2D48, symbol: "music.note"),
+    Preset(name: "YouTube", kind: .link, target: "youtube://", colorHex: 0xFF0000, symbol: "play.circle.fill"),
+    Preset(name: "Mapy Google", kind: .link, target: "comgooglemaps://", colorHex: 0x4A9DFF, symbol: "location.north.fill"),
+    Preset(name: "Mapy Apple", kind: .link, target: "maps://", colorHex: 0x34C759, symbol: "map.fill"),
+    Preset(name: "Waze", kind: .link, target: "waze://", colorHex: 0x33CCFF, symbol: "location.north.fill"),
+    Preset(name: "Telefon", kind: .link, target: "tel://", colorHex: 0x30D158, symbol: "phone.fill"),
+    Preset(name: "Yanosik (skrót)", kind: .shortcut, target: "Yanosik", colorHex: 0xFFD400, symbol: "mappin.circle.fill")
 ]
+
+let symbolChoices = [
+    "music.note", "waveform.circle.fill", "play.circle.fill", "mappin.circle.fill",
+    "location.north.fill", "map.fill", "phone.fill", "car.fill",
+    "bolt.fill", "message.fill", "headphones", "star.fill",
+    "fuelpump.fill", "mic.fill", "globe", "house.fill"
+]
+
+let paletteChoices: [UInt32] = [
+    0xFFD400, 0x1ED760, 0xFF4545, 0x4A9DFF,
+    0xAF52DE, 0xFF9F0A, 0x30D5C8, 0xF4F6F8
+]
+
+// MARK: - Magazyn
+
+final class TileStore: ObservableObject {
+    @Published var tiles: [TileConfig] { didSet { save() } }
+    private let key = "tiles.v1"
+
+    static let defaults: [TileConfig] = [
+        TileConfig(name: "Yanosik", kind: .shortcut, target: "Yanosik", colorHex: 0xFFD400, symbol: "mappin.circle.fill"),
+        TileConfig(name: "Spotify", kind: .link, target: "spotify://", colorHex: 0x1ED760, symbol: "waveform.circle.fill"),
+        TileConfig(name: "YT Music", kind: .link, target: ytMusicLink, colorHex: 0xFF4545, symbol: "play.circle.fill"),
+        TileConfig(name: "Mapy", kind: .link, target: "comgooglemaps://", colorHex: 0x4A9DFF, symbol: "location.north.fill")
+    ]
+
+    init() {
+        if let d = UserDefaults.standard.data(forKey: "tiles.v1"),
+           let t = try? JSONDecoder().decode([TileConfig].self, from: d), !t.isEmpty {
+            tiles = t
+        } else {
+            tiles = TileStore.defaults
+            save()
+        }
+    }
+
+    private func save() {
+        if let d = try? JSONEncoder().encode(tiles) {
+            UserDefaults.standard.set(d, forKey: key)
+        }
+    }
+
+    func reset() { tiles = TileStore.defaults }
+}
 
 // MARK: - Widok główny
 
 struct DashboardView: View {
+    @EnvironmentObject var store: TileStore
     @Environment(\.openURL) private var openURL
+    @State private var showSettings = false
+
+    private var rows: [[TileConfig]] {
+        stride(from: 0, to: store.tiles.count, by: 2).map {
+            Array(store.tiles[$0..<min($0 + 2, store.tiles.count)])
+        }
+    }
 
     var body: some View {
         VStack(spacing: 14) {
             ClockHeader()
+                .overlay(alignment: .topTrailing) {
+                    Button { showSettings = true } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(.white.opacity(0.35))
+                            .padding(10)
+                    }
+                }
 
-            VStack(spacing: 14) {
-                ForEach(0..<2, id: \.self) { row in
-                    HStack(spacing: 14) {
-                        ForEach(tiles[(row * 2)..<(row * 2 + 2)]) { tile in
-                            Button { open(tile.url) } label: { TileView(tile: tile) }
+            if store.tiles.isEmpty {
+                Spacer()
+                Button("Dodaj kafelek w ustawieniach") { showSettings = true }
+                    .foregroundStyle(.white.opacity(0.7))
+                Spacer()
+            } else {
+                VStack(spacing: 14) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        HStack(spacing: 14) {
+                            ForEach(row) { tile in
+                                Button {
+                                    if let u = tile.url { openURL(u) }
+                                } label: { TileView(tile: tile) }
                                 .buttonStyle(PressStyle())
+                            }
                         }
                     }
                 }
@@ -74,12 +185,11 @@ struct DashboardView: View {
             }
             .ignoresSafeArea()
         )
+        .sheet(isPresented: $showSettings) {
+            SettingsView().environmentObject(store)
+        }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-    }
-
-    private func open(_ s: String) {
-        if let u = URL(string: s) { openURL(u) }
     }
 }
 
@@ -114,7 +224,7 @@ struct ClockHeader: View {
 // MARK: - Kafelek
 
 struct TileView: View {
-    let tile: AppTile
+    let tile: TileConfig
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -122,7 +232,6 @@ struct TileView: View {
                 .fill(LinearGradient(colors: [tile.colorA, tile.colorB],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
 
-            // miękki blask w rogu
             Circle()
                 .fill(.white.opacity(0.14))
                 .frame(width: 150, height: 150)
@@ -130,7 +239,6 @@ struct TileView: View {
                 .offset(x: 60, y: -70)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
-            // delikatna górna krawędź
             RoundedRectangle(cornerRadius: 36, style: .continuous)
                 .strokeBorder(
                     LinearGradient(colors: [.white.opacity(0.35), .clear],
@@ -144,6 +252,8 @@ struct TileView: View {
                 Text(tile.name)
                     .font(.system(size: 28, weight: .bold))
                     .kerning(-0.5)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
             .foregroundStyle(tile.textColor)
             .padding(20)
@@ -155,8 +265,6 @@ struct TileView: View {
     }
 }
 
-// MARK: - Efekt naciśnięcia
-
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -166,7 +274,137 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-// MARK: - Kolor z hex
+// MARK: - Ustawienia
+
+struct SettingsView: View {
+    @EnvironmentObject var store: TileStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Kafelki") {
+                    ForEach($store.tiles) { $tile in
+                        NavigationLink {
+                            TileEditor(tile: $tile)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: tile.symbol)
+                                    .frame(width: 34, height: 34)
+                                    .foregroundStyle(tile.textColor)
+                                    .background(tile.colorA, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                Text(tile.name.isEmpty ? "Bez nazwy" : tile.name)
+                            }
+                        }
+                    }
+                    .onDelete { store.tiles.remove(atOffsets: $0) }
+                    .onMove { store.tiles.move(fromOffsets: $0, toOffset: $1) }
+                }
+
+                Section {
+                    Button("Dodaj kafelek") {
+                        store.tiles.append(TileConfig(name: "Nowy", kind: .link, target: "",
+                                                      colorHex: 0xAF52DE, symbol: "star.fill"))
+                    }
+                    .disabled(store.tiles.count >= 6)
+                    Button("Przywróć domyślne", role: .destructive) { store.reset() }
+                } footer: {
+                    Text("Maksymalnie 6 kafelków. Przeciągnij, aby zmienić kolejność, przesuń w lewo, aby usunąć.")
+                }
+            }
+            .navigationTitle("Ustawienia")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { EditButton() }
+                ToolbarItem(placement: .topBarTrailing) { Button("Gotowe") { dismiss() } }
+            }
+        }
+    }
+}
+
+struct TileEditor: View {
+    @Binding var tile: TileConfig
+
+    private var colorBinding: Binding<Color> {
+        Binding(get: { Color(hex: tile.colorHex) },
+                set: { tile.colorHex = $0.hexValue })
+    }
+
+    var body: some View {
+        Form {
+            Section("Podgląd") {
+                TileView(tile: tile)
+                    .frame(height: 150)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                    .listRowBackground(Color.clear)
+            }
+
+            Section("Szybki wybór") {
+                Menu("Wybierz aplikację z listy") {
+                    ForEach(presets) { p in
+                        Button(p.name) {
+                            tile.name = p.name.replacingOccurrences(of: " (skrót)", with: "")
+                            tile.kind = p.kind
+                            tile.target = p.target
+                            tile.colorHex = p.colorHex
+                            tile.symbol = p.symbol
+                        }
+                    }
+                }
+            }
+
+            Section {
+                TextField("Nazwa", text: $tile.name)
+                Picker("Typ", selection: $tile.kind) {
+                    ForEach(TargetKind.allCases) { Text($0.label).tag($0) }
+                }
+                TextField(tile.kind == .shortcut ? "Dokładna nazwa skrótu" : "Link, np. spotify://",
+                          text: $tile.target)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } header: {
+                Text("Cel")
+            } footer: {
+                Text(tile.kind == .shortcut
+                     ? "Nazwa musi być identyczna jak w aplikacji Skróty."
+                     : "Schemat aplikacji (np. spotify://) lub dowolny adres.")
+            }
+
+            Section("Kolor") {
+                ColorPicker("Własny kolor", selection: colorBinding, supportsOpacity: false)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 12) {
+                    ForEach(paletteChoices, id: \.self) { hex in
+                        Button { tile.colorHex = hex } label: {
+                            Circle().fill(Color(hex: hex))
+                                .frame(width: 30, height: 30)
+                                .overlay(Circle().stroke(.white, lineWidth: tile.colorHex == hex ? 3 : 0))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Section("Ikona") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 14) {
+                    ForEach(symbolChoices, id: \.self) { s in
+                        Button { tile.symbol = s } label: {
+                            Image(systemName: s)
+                                .font(.system(size: 20))
+                                .frame(width: 40, height: 40)
+                                .background(tile.symbol == s ? Color.white.opacity(0.22) : Color.clear,
+                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .navigationTitle(tile.name.isEmpty ? "Kafelek" : tile.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Kolory
 
 extension Color {
     init(hex: UInt32) {
@@ -174,5 +412,12 @@ extension Color {
                   red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,
                   blue: Double(hex & 0xFF) / 255)
+    }
+
+    var hexValue: UInt32 {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        func c(_ v: CGFloat) -> UInt32 { UInt32((max(0, min(1, v)) * 255).rounded()) }
+        return (c(r) << 16) | (c(g) << 8) | c(b)
     }
 }
