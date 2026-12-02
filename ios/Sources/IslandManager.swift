@@ -16,6 +16,9 @@ final class IslandManager {
         }
     }
 
+    /// Czas ostatniego zamknięcia przyciskiem ✕ (żeby wejście do aplikacji nie odtworzyło wyspy od razu).
+    var closedAt: Date?
+
     var isEnabled: Bool {
         (UserDefaults.standard.object(forKey: "islandEnabled") as? Bool) ?? true
     }
@@ -24,6 +27,7 @@ final class IslandManager {
     /// Kliknięcie w wyspie idzie przez dashboard (autodash://open?id=…), który otwiera docelową aplikację.
     func sync(tiles: [TileConfig], excluding openedID: UUID?) async {
         guard isEnabled, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        if let t = closedAt, Date().timeIntervalSince(t) < 3 { return }
 
         let apps: [ActivityApp] = tiles.compactMap { t in
             guard t.id != openedID, t.url != nil else { return nil }
@@ -43,6 +47,11 @@ final class IslandManager {
                 content: content,
                 pushType: nil)
         }
+    }
+
+    func close() async {
+        closedAt = Date()
+        await endAll()
     }
 
     func endAll() async {
