@@ -1,19 +1,35 @@
 import ActivityKit
-import Foundation
+import UIKit
 
 @MainActor
 final class IslandManager {
     static let shared = IslandManager()
-    private init() {}
+
+    private init() {
+        // Najlepsze co się da: gdy system sam kończy aplikację, zamykamy wyspę.
+        // (Przy zamknięciu przesunięciem w górę iOS nie daje aplikacji żadnej szansy.)
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in await IslandManager.shared.endAll() }
+        }
+    }
+
+    var isEnabled: Bool {
+        (UserDefaults.standard.object(forKey: "islandEnabled") as? Bool) ?? true
+    }
 
     /// Ustawia w Dynamic Island listę aplikacji, z pominięciem właśnie otwartej.
+    /// Kliknięcie w wyspie idzie przez dashboard (autodash://open?id=…), który otwiera docelową aplikację.
     func sync(tiles: [TileConfig], excluding openedID: UUID?) async {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard isEnabled, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
 
         let apps: [ActivityApp] = tiles.compactMap { t in
-            guard t.id != openedID, let u = t.url else { return nil }
+            guard t.id != openedID, t.url != nil else { return nil }
             return ActivityApp(id: t.id.uuidString, name: t.name,
-                               url: u.absoluteString, colorHex: t.colorHex, symbol: t.symbol)
+                               url: "autodash://open?id=\(t.id.uuidString)",
+                               colorHex: t.colorHex, symbol: t.symbol)
         }
         let content = ActivityContent(
             state: DashboardActivityAttributes.ContentState(apps: apps),
@@ -26,6 +42,12 @@ final class IslandManager {
                 attributes: DashboardActivityAttributes(homeURL: "autodash://home"),
                 content: content,
                 pushType: nil)
+        }
+    }
+
+    func endAll() async {
+        for a in Activity<DashboardActivityAttributes>.activities {
+            await a.end(nil, dismissalPolicy: .immediate)
         }
     }
 }
