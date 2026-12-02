@@ -1,0 +1,21 @@
+name: Auto
+options:
+  bundleIdPrefix: com.jakubgolen
+targets:
+  Auto:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [Sources]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Auto
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        LSApplicationQueriesSchemes: [spotify, comgooglemaps, shortcuts, livecontainer]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jakubgolen.auto
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
