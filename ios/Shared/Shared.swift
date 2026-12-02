@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import UIKit
 
@@ -24,6 +25,19 @@ struct DashboardActivityAttributes: ActivityAttributes {
         var apps: [ActivityApp]
     }
     var homeURL: String
+}
+
+// Przycisk ✕ w Dynamic Island: kończy aktywność
+
+struct EndDashboardIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Zamknij wyspę"
+
+    func perform() async throws -> some IntentResult {
+        for a in Activity<DashboardActivityAttributes>.activities {
+            await a.end(nil, dismissalPolicy: .immediate)
+        }
+        return .result()
+    }
 }
 
 // Kolory
