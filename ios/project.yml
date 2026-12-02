@@ -5,17 +5,39 @@ targets:
   Auto:
     type: application
     platform: iOS
-    deploymentTarget: "16.0"
-    sources: [Sources]
+    deploymentTarget: "17.0"
+    sources: [Sources, Shared]
+    dependencies:
+      - target: AutoWidget
     info:
-      path: Info.plist
+      path: Plists/Auto-Info.plist
       properties:
         CFBundleDisplayName: Auto
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        LSApplicationQueriesSchemes: [spotify, comgooglemaps, shortcuts, livecontainer]
+        NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.jakubgolen.auto
+            CFBundleURLSchemes: [autodash]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jakubgolen.auto
         SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+  AutoWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Widget, Shared]
+    info:
+      path: Plists/AutoWidget-Info.plist
+      properties:
+        CFBundleDisplayName: Auto
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jakubgolen.auto.widget
+        SWIFT_VERSION: "5.0"
+        SKIP_INSTALL: "YES"
         CODE_SIGNING_ALLOWED: "NO"
