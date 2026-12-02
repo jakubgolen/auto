@@ -158,12 +158,18 @@ struct DashboardView: View {
             Task { await IslandManager.shared.close() }
             return
         }
-        guard url.scheme == "autodash", url.host == "open",
-              let idStr = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                  .queryItems?.first(where: { $0.name == "id" })?.value,
-              let id = UUID(uuidString: idStr),
-              let tile = store.tiles.first(where: { $0.id == id }) else { return }
-        launch(tile)
+        guard url.scheme == "autodash", url.host == "open" else { return }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        var found: TileConfig?
+        if let idStr = items.first(where: { $0.name == "id" })?.value,
+           let id = UUID(uuidString: idStr) {
+            found = store.tiles.first { $0.id == id }
+        } else if let name = items.first(where: { $0.name == "name" })?.value {
+            found = store.tiles.first {
+                $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }
+        }
+        if let tile = found { launch(tile) }
     }
 
     var body: some View {
@@ -378,6 +384,10 @@ struct TileEditor: View {
     @EnvironmentObject var store: TileStore
     @Environment(\.dismiss) private var dismiss
 
+    private var siriLink: String {
+        "autodash://open?name=" + (tile.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? tile.name)
+    }
+
     private var colorBinding: Binding<Color> {
         Binding(get: { Color(hex: tile.colorHex) },
                 set: { tile.colorHex = $0.hexValue })
@@ -450,6 +460,17 @@ struct TileEditor: View {
                         .buttonStyle(.plain)
                     }
                 }
+            }
+
+            Section {
+                Text(siriLink)
+                    .font(.footnote.monospaced())
+                    .textSelection(.enabled)
+                Button("Skopiuj link") { UIPasteboard.general.string = siriLink }
+            } header: {
+                Text("Siri i Skróty")
+            } footer: {
+                Text("W aplikacji Skróty dodaj akcję „Otwórz URL” z tym linkiem i nazwij skrót np. „Otwórz Spotify”. Potem powiedz: „Hej Siri, otwórz Spotify”.")
             }
 
             Section {
