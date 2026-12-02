@@ -144,6 +144,24 @@ struct DashboardView: View {
         }
     }
 
+    private func launch(_ tile: TileConfig) {
+        guard let u = tile.url else { return }
+        Task {
+            await IslandManager.shared.sync(tiles: store.tiles, excluding: tile.id)
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            openURL(u)
+        }
+    }
+
+    private func handle(_ url: URL) {
+        guard url.scheme == "autodash", url.host == "open",
+              let idStr = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                  .queryItems?.first(where: { $0.name == "id" })?.value,
+              let id = UUID(uuidString: idStr),
+              let tile = store.tiles.first(where: { $0.id == id }) else { return }
+        launch(tile)
+    }
+
     var body: some View {
         VStack(spacing: 14) {
             ClockHeader()
@@ -166,14 +184,13 @@ struct DashboardView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         HStack(spacing: 14) {
                             ForEach(row) { tile in
-                                Button {
-                                    guard let u = tile.url else { return }
-                                    Task {
-                                        await IslandManager.shared.sync(tiles: store.tiles, excluding: tile.id)
-                                        openURL(u)
+                                Button { launch(tile) } label: { TileView(tile: tile) }
+                                    .buttonStyle(PressStyle())
+                                    .contextMenu {
+                                        Button(role: .destructive) {
+                                            store.tiles.removeAll { $0.id == tile.id }
+                                        } label: { Label("Usuń kafelek", systemImage: "trash") }
                                     }
-                                } label: { TileView(tile: tile) }
-                                .buttonStyle(PressStyle())
                             }
                         }
                     }
@@ -190,6 +207,7 @@ struct DashboardView: View {
             }
             .ignoresSafeArea()
         )
+        .onOpenURL { handle($0) }
         .sheet(isPresented: $showSettings) {
             SettingsView().environmentObject(store)
         }
@@ -295,6 +313,7 @@ struct PressStyle: ButtonStyle {
 struct SettingsView: View {
     @EnvironmentObject var store: TileStore
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("islandEnabled") private var islandEnabled = true
 
     var body: some View {
         NavigationStack {
@@ -318,6 +337,12 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Dynamic Island", isOn: $islandEnabled)
+                } footer: {
+                    Text("iOS nie pozwala aplikacji zamknąć wyspy, gdy zamkniesz ją przesunięciem w górę. Użyj przycisku ✕ w rozwiniętej wyspie albo wyłącz ją tutaj.")
+                }
+
+                Section {
                     Button("Dodaj kafelek") {
                         store.tiles.append(TileConfig(name: "Nowy", kind: .link, target: "",
                                                       colorHex: 0xAF52DE, symbol: "star.fill"))
@@ -326,6 +351,12 @@ struct SettingsView: View {
                     Button("Przywróć domyślne", role: .destructive) { store.reset() }
                 } footer: {
                     Text("Maksymalnie 6 kafelków. Przeciągnij, aby zmienić kolejność, przesuń w lewo, aby usunąć.")
+                }
+            }
+            .onChange(of: islandEnabled) { _, on in
+                Task {
+                    if on { await IslandManager.shared.sync(tiles: store.tiles, excluding: nil) }
+                    else { await IslandManager.shared.endAll() }
                 }
             }
             .navigationTitle("Ustawienia")
@@ -340,6 +371,8 @@ struct SettingsView: View {
 
 struct TileEditor: View {
     @Binding var tile: TileConfig
+    @EnvironmentObject var store: TileStore
+    @Environment(\.dismiss) private var dismiss
 
     private var colorBinding: Binding<Color> {
         Binding(get: { Color(hex: tile.colorHex) },
@@ -411,6 +444,16 @@ struct TileEditor: View {
                                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Section {
+                Button("Usuń kafelek", role: .destructive) {
+                    let id = tile.id
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        store.tiles.removeAll { $0.id == id }
                     }
                 }
             }
