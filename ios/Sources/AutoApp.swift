@@ -136,6 +136,7 @@ struct DashboardView: View {
     @EnvironmentObject var store: TileStore
     @Environment(\.openURL) private var openURL
     @State private var showSettings = false
+    @Environment(\.scenePhase) private var scenePhase
 
     private var rows: [[TileConfig]] {
         stride(from: 0, to: store.tiles.count, by: 2).map {
@@ -166,7 +167,11 @@ struct DashboardView: View {
                         HStack(spacing: 14) {
                             ForEach(row) { tile in
                                 Button {
-                                    if let u = tile.url { openURL(u) }
+                                    guard let u = tile.url else { return }
+                                    Task {
+                                        await IslandManager.shared.sync(tiles: store.tiles, excluding: tile.id)
+                                        openURL(u)
+                                    }
                                 } label: { TileView(tile: tile) }
                                 .buttonStyle(PressStyle())
                             }
@@ -188,7 +193,18 @@ struct DashboardView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView().environmentObject(store)
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            Task { await IslandManager.shared.sync(tiles: store.tiles, excluding: nil) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await IslandManager.shared.sync(tiles: store.tiles, excluding: nil) }
+            }
+        }
+        .onChange(of: store.tiles) { _, _ in
+            Task { await IslandManager.shared.sync(tiles: store.tiles, excluding: nil) }
+        }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 }
@@ -401,23 +417,5 @@ struct TileEditor: View {
         }
         .navigationTitle(tile.name.isEmpty ? "Kafelek" : tile.name)
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-// MARK: - Kolory
-
-extension Color {
-    init(hex: UInt32) {
-        self.init(.sRGB,
-                  red: Double((hex >> 16) & 0xFF) / 255,
-                  green: Double((hex >> 8) & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255)
-    }
-
-    var hexValue: UInt32 {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
-        func c(_ v: CGFloat) -> UInt32 { UInt32((max(0, min(1, v)) * 255).rounded()) }
-        return (c(r) << 16) | (c(g) << 8) | c(b)
     }
 }
