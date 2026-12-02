@@ -154,6 +154,10 @@ struct DashboardView: View {
     }
 
     private func handle(_ url: URL) {
+        if url.scheme == "autodash", url.host == "close" {
+            Task { await IslandManager.shared.close() }
+            return
+        }
         guard url.scheme == "autodash", url.host == "open",
               let idStr = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                   .queryItems?.first(where: { $0.name == "id" })?.value,
