@@ -146,11 +146,7 @@ struct DashboardView: View {
 
     private func launch(_ tile: TileConfig) {
         guard let u = tile.url else { return }
-        Task {
-            await IslandManager.shared.sync(tiles: store.tiles, excluding: tile.id)
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            openURL(u)
-        }
+        openURL(u)
     }
 
     private func handle(_ url: URL) {
@@ -223,15 +219,15 @@ struct DashboardView: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            Task { await IslandManager.shared.sync(tiles: store.tiles, excluding: nil) }
+            Task { await IslandManager.shared.sync(tiles: store.tiles) }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                Task { await IslandManager.shared.sync(tiles: store.tiles, excluding: nil) }
+                Task { await IslandManager.shared.sync(tiles: store.tiles) }
             }
         }
         .onChange(of: store.tiles) { _, _ in
-            Task { await IslandManager.shared.sync(tiles: store.tiles, excluding: nil) }
+            Task { await IslandManager.shared.sync(tiles: store.tiles) }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
@@ -365,7 +361,7 @@ struct SettingsView: View {
             }
             .onChange(of: islandEnabled) { _, on in
                 Task {
-                    if on { await IslandManager.shared.sync(tiles: store.tiles, excluding: nil) }
+                    if on { await IslandManager.shared.sync(tiles: store.tiles) }
                     else { await IslandManager.shared.endAll() }
                 }
             }
